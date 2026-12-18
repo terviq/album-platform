@@ -2,23 +2,22 @@
 
 Terviq 앨범 플랫폼 개발 저장소입니다. 세 명이 기능별로 화면, API, 데이터 처리와 테스트를 함께 담당합니다.
 
-## Claude Code에서 개발 환경 시작하기
+## 개발 환경 시작하기
 
-Node.js 24.24.0과 pnpm 11.25.0을 준비하고 저장소 루트에서 실행하세요. 웹과 API 점검에는 Docker가 필요하지 않습니다.
+Node.js 24.x(`.node-version` 권장)와 pnpm 11.25.0을 준비하고 저장소 루트에서 실행하세요. 웹과 API 점검에는 Docker가 필요하지 않습니다.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm check
-claude
 ```
 
-[개발 환경과 기능별 패키지 경로](docs/development.md) · [Claude Code 지침](CLAUDE.md)
+[개발 환경과 기능별 패키지 경로](docs/development.md) · [AI 공통 지침](AGENTS.md)
 
 별도 터미널에서 `pnpm dev`를 실행하면 [로컬 웹](http://127.0.0.1:5173/)에서 API 연결과 공통 레이아웃 계산을 확인할 수 있습니다. PostgreSQL은 개발 가이드의 별도 절차를 사용하세요.
 
 ## AI와 작업 시작하기
 
-Codex 또는 Claude Code에서 다음과 같이 요청하세요.
+사용하는 AI 에이전트를 저장소 루트에서 열고 다음과 같이 요청하세요. 지침은 [AGENTS.md](AGENTS.md) 하나이며 `CLAUDE.md`와 `GEMINI.md`는 이를 가리킵니다.
 
 > 현재 스프린트에서 next로 내 작업을 한 건 고르고 start로 재검사해 줘. 고정된 명세와 인수 조건을 읽고 구현·검증 계획을 알려줘. 배정 전이면 sync로 내 역할의 초안을 찾아 상세 이슈를 제안해 줘.
 

@@ -10,3 +10,16 @@ coverage/
 .claude/settings.local.json
 CLAUDE.local.md
 .local/
+.idea/
+.vscode/
+
+# 실제 고객 자료와 인증서는 저장소 밖에 둔다. 테스트에는 코드로 만든 합성 데이터만 쓴다.
+private/
+*.pem
+*.key
+*.p12
+*.csv
+*.xls
+*.xlsx
+*.zip
+*.heic

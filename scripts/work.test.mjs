@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { run, validate } from './work.mjs';
+import { lookupError, run, validate, WorkError } from './work.mjs';
 
 const plan = JSON.parse(readFileSync(new URL('../planning/sprints.json', import.meta.url)));
 const owners = { A: 'dev-a', B: 'dev-b', C: 'dev-c' };
@@ -24,13 +24,14 @@ const page = (nodes, endCursor) => ({data:{organization:{projectV2:{items:{
   nodes, pageInfo:{hasNextPage:!!endCursor,endCursor}
 }}}}});
 const feature = {status:'approved',path:'features/F-03.md',approval:'https://github.com/terviq/album-context/pull/2'};
-function mock({cards=[ticket()],issues=[issue],spec=feature,merged=true,dep,graph}={}) {
+function mock({cards=[ticket()],issues=[issue],spec=feature,merged=true,dep,graph,lineage='behind'}={}) {
   return (path,query,after) => {
     if (path === 'user') return user;
     if (path === 'graphql') return graph ? graph(query,after) : page(cards);
     if (path.includes('issues?')) return issues;
     if (path.includes('/issues/')) return issues.find(i=>path.endsWith('/'+i.number)) ?? dep;
     if (path.endsWith('/pulls/2')) return {merged,base:{ref:'main'}};
+    if (path.endsWith('/compare/main...'+sha)) return {status:lineage};
     if (path.includes('context.json?ref='+sha)) {
       const content=Buffer.from(JSON.stringify({features:{'F-03':spec}})).toString('base64');
       return {content};
@@ -90,6 +91,16 @@ test('운영 PR에 기능 코드나 이동된 기능 파일을 포함할 수 없
   assert.throws(() => review(changes, [{ filename: 'apps/api/example.ts' }]));
   assert.throws(() => review(changes, [{ filename: 'docs/a.md', previous_filename: 'apps/web/app.ts' }]));
 });
+test('운영 PR은 루트 설정·잠금 파일·포인터·워크스페이스 선언을 바꿀 수 있고 소스는 바꿀 수 없음', () => {
+  const allowed = ['.gitattributes', '.gitignore', 'GEMINI.md', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml',
+    'biome.json', 'tsconfig.base.json', 'scripts/architecture.test.mjs', 'apps/web/package.json', 'packages/contracts/tsconfig.json'];
+  const changes = files => ({ head: { ref: 'chore/tooling' }, changed_files: files.length });
+  assert.match(review(changes(allowed), allowed.map(filename => ({ filename }))), /운영/);
+  for (const filename of ['apps/web/src/main.tsx', 'packages/contracts/src/index.ts', 'apps/web/vite.config.ts',
+    'scripts/nested/tool.mjs', 'apps/api/src/package.json', '.env', 'LICENSE']) {
+    assert.throws(() => review(changes([filename]), [{ filename }]), /전용/);
+  }
+});
 
 test('동일한 보드 검사를 mine, next, start에 적용', () => {
   for (const cards of [
@@ -109,17 +120,17 @@ test('미배정 상태에서 보드 초안을 조회하고 구현 대상에서�
   assert.match(run(['next'],plan,owners,mock({cards})), /보관 상태/);
   assert.match(run(['sync'],plan,owners,mock({cards:[]})), /보관 상태/);
 });
-test('In progress → 조직 Priority → Order → 번호, 미지정은 뒤로', () => {
+test('In progress → Order → 번호, 미지정은 뒤로', () => {
   const sorted = [
     {status:{name:'In progress'}},
-    {priority:{issueFieldValue:{name:'Urgent'}}},
-    {priority:{name:'High'},order:{number:1}},
-    {priority:{name:'High'},order:{number:10}},
-    {priority:{name:'High'},order:{number:10}},
-    {priority:{name:'High'}},
-    {priority:{name:'Medium'}},
-    {priority:{name:'Low'}},
-    {order:{number:0}}
+    {order:{number:0}},
+    {order:{number:1}},
+    {order:{number:10}},
+    {order:{number:10}},
+    {},
+    {},
+    {},
+    {}
   ];
   const cards = sorted.map((patch,i)=>ticket(i+1,patch)).reverse();
   const issues = cards.map(c=>({...issue,number:c.content.number}));
@@ -160,6 +171,27 @@ test('인수 조건·고정 링크·승인 근거 및 병합 여부 검사', () 
   for (const options of [{spec:{...feature,status:'draft'}},{spec:{...feature,approval:null}},{merged:false}]) {
     assert.throws(()=>run(['start','12'],plan,owners,mock(options)),/승인/);
   }
+});
+test('main 계보 밖 커밋에 고정한 명세는 거부', () => {
+  for (const lineage of ['diverged','ahead',null]) {
+    assert.throws(()=>run(['start','12'],plan,owners,mock({lineage})),/main 계보/);
+    assert.throws(()=>run(['context','12'],plan,empty,mock({lineage})),/main 계보/);
+  }
+  assert.match(run(['start','12'],plan,owners,mock({lineage:'identical'})),/착수 조건 충족/);
+});
+test('없는 SHA·선행 번호는 해당 이슈만 대기시키고 그 밖의 조회 실패는 전체를 중단', () => {
+  assert.ok(lookupError('repos/x', 'gh: Not Found (HTTP 404)') instanceof WorkError);
+  assert.ok(!(lookupError('repos/x', 'gh: Bad credentials (HTTP 401)') instanceof WorkError));
+  const other = {...issue,number:14,body:issue.body.replace('Depends on: none','Depends on: #999')};
+  const base = mock({cards:[ticket(),ticket(14)],issues:[issue,other]});
+  const failing = error => (path,...rest) => {
+    if (path.endsWith('/issues/999')) throw error;
+    return base(path,...rest);
+  };
+  const output = run(['mine'],plan,owners,failing(lookupError('issues/999','gh: Not Found (HTTP 404)')));
+  assert.match(output,/#12 .*착수 조건 충족/);
+  assert.match(output,/#14 .*대기 · GitHub에서 찾을 수 없음/);
+  assert.throws(()=>run(['mine'],plan,owners,failing(lookupError('issues/999','gh: Bad credentials (HTTP 401)'))),/조회 실패/);
 });
 test('S0 실험 링크는 S0에서만 허용', () => {
   for (const active of ['S0','S1']) {

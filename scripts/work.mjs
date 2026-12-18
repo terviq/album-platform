@@ -7,7 +7,7 @@ const repo = 'terviq/album-platform';
 const read = name => JSON.parse(readFileSync(new URL('../planning/' + name + '.json', import.meta.url), 'utf8'));
 const filled = x => typeof x === 'string' && x.trim().length > 0;
 
-class WorkError extends Error {}
+export class WorkError extends Error {}
 
 function requireThat(ok, message) {
   if (!ok) throw new WorkError(message);
@@ -73,11 +73,10 @@ function pages(request, path) {
   }
 }
 
-const priorities = ['Urgent', 'High', 'Medium', 'Low'];
 const projectUrl = 'https://github.com/orgs/terviq/projects/1';
 const contextRepo = 'terviq/album-context';
 
-// Sprint is a manual select. Priority is an organization issue field on this board.
+// Sprint is a manual select on this board.
 const boardQuery = `query WorkBoard($after: String) {
   organization(login: "terviq") {
     projectV2(number: 1) {
@@ -90,12 +89,6 @@ const boardQuery = `query WorkBoard($after: String) {
           status: fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
           ready: fieldValueByName(name: "AI Ready") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
           order: fieldValueByName(name: "Order") { ... on ProjectV2ItemFieldNumberValue { number } }
-          priority: fieldValueByName(name: "Priority") {
-            ... on ProjectV2ItemFieldSingleSelectValue { name }
-            ... on ProjectV2ItemIssueFieldValue {
-              issueFieldValue { ... on IssueFieldSingleSelectValue { name } }
-            }
-          }
           content {
             __typename
             ... on DraftIssue { title }
@@ -127,7 +120,6 @@ export function readBoard(request) {
       const row = {
         title: item.title, sprint: card.sprint?.name, role: card.role?.name,
         status: card.status?.name, ready: card.ready?.name,
-        priority: card.priority?.issueFieldValue?.name ?? card.priority?.name,
         order: card.order?.number, blockers: item.blockedBy
       };
       if (item.__typename === 'DraftIssue') drafts.push(row);
@@ -149,7 +141,6 @@ function checkCard(card, sprint, role) {
     '보드 Sprint·Role 불일치 또는 누락 (' + (card.sprint ?? '-') + '/' + (card.role ?? '-') + ')');
   requireThat(['Ready', 'In progress'].includes(card.status), '보드 상태 ' + (card.status ?? '미지정'));
   requireThat(card.ready === 'Yes', 'AI Ready가 Yes가 아닙니다.');
-  requireThat(card.priority == null || priorities.includes(card.priority), 'Priority 옵션을 확인하세요.');
   const blockers = card.blockers;
   requireThat(blockers?.nodes && blockers.nodes.length === blockers.totalCount, 'Blocked by 목록이 불완전합니다.');
   for (const dep of blockers.nodes) {
@@ -179,6 +170,10 @@ export function brief(body, sprint) {
 function checkContext(refs, request) {
   const base = 'repos/' + contextRepo;
   for (const {sha, path, id} of refs) {
+    // A commit outside main disappears with its branch, so a fresh clone could not read the pinned text.
+    const lineage = request(base + '/compare/main...' + sha);
+    requireThat(['behind', 'identical'].includes(lineage?.status),
+      '고정 SHA ' + sha.slice(0, 7) + '가 album-context main 계보에 없습니다.');
     const file = request(base + '/contents/' + path + '?ref=' + sha);
     requireThat(file?.type === 'file' && file.size > 0, path + ' 파일을 확인하세요.');
     if (!id) continue;
@@ -193,9 +188,8 @@ function checkContext(refs, request) {
 }
 
 function rank(a, b) {
-  const priority = x => x.priority == null ? priorities.length : priorities.indexOf(x.priority);
   return Number(b.status === 'In progress') - Number(a.status === 'In progress')
-    || priority(a) - priority(b) || (a.order ?? Infinity) - (b.order ?? Infinity) || a.number - b.number;
+    || (a.order ?? Infinity) - (b.order ?? Infinity) || a.number - b.number;
 }
 
 function inspect(issue, card, sprint, role, login, request) {
@@ -214,7 +208,7 @@ function inspect(issue, card, sprint, role, login, request) {
 
 function describe(task) {
   return '#' + task.number + ' ' + task.title + ' · ' + (task.status ?? '-') +
-    ' · ' + (task.priority ?? '-') + ' · Order ' + (task.order ?? '-') +
+    ' · Order ' + (task.order ?? '-') +
     ' — ' + (task.wait ? '대기 · ' + task.wait : '착수 조건 충족');
 }
 
@@ -242,6 +236,12 @@ function sync(plan, owners, sprint, role, request) {
   return lines.join('\n');
 }
 
+// A missing issue, file or commit is a problem with one item. Other failures stop the whole lookup.
+export function lookupError(path, detail) {
+  if (/\(HTTP 404\)/.test(detail)) return new WorkError('GitHub에서 찾을 수 없음 · ' + path + ' · 번호·SHA·경로를 확인하세요.');
+  return new Error('GitHub 조회 실패 · ' + path + ' · gh auth status와 저장소/프로젝트 읽기 권한 확인. ' + detail);
+}
+
 function api(path, query, after) {
   const args = ['api', '--hostname', 'github.com', path];
   if (query) args.push('-f', 'query=' + query);
@@ -252,8 +252,7 @@ function api(path, query, after) {
     }));
   } catch (e) {
     if (e.code === 'ENOENT') throw new Error('GitHub CLI(gh)를 설치하세요.');
-    const detail = e.stderr?.trim().split('\n')[0] ?? '';
-    throw new Error('GitHub 조회 실패 · ' + path + ' · gh auth status와 저장소/프로젝트 읽기 권한 확인. ' + detail);
+    throw lookupError(path, e.stderr?.trim().split('\n')[0] ?? '');
   }
 }
 
@@ -317,10 +316,11 @@ export function run(args, plan, owners, request = api, event) {
   const pr = (event ?? JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'))).pull_request;
   if (/^(docs|chore)\//.test(pr.head.ref)) {
     const files = pages(request, 'repos/' + repo + '/pulls/' + pr.number + '/files');
-    const adminPath = p => /^(docs\/|planning\/|\.github\/|scripts\/work(\.test)?\.mjs$|(?:README|CLAUDE|AGENTS)\.md$)/.test(p);
+    // Root tooling and workspace manifests are operations work. Source under apps/*/src and packages/*/src is not.
+    const adminPath = p => /^(docs\/|planning\/|\.github\/|scripts\/[^/]+\.mjs$|(README|CLAUDE|AGENTS|GEMINI)\.md$|\.(gitattributes|gitignore|node-version|env\.example)$|(package|biome|tsconfig|tsconfig\.base)\.json$|pnpm-(lock|workspace)\.yaml$|compose\.yaml$|(apps|packages)\/[^/]+\/(package|tsconfig)\.json$)/.test(p);
     requireThat(files.length === pr.changed_files && files.every(f =>
       adminPath(f.filename) && (!f.previous_filename || adminPath(f.previous_filename))),
-      'docs/ 및 chore/ 브랜치는 워크플로우·계획·문서 변경 전용입니다.');
+      'docs/ 및 chore/ 브랜치는 워크플로우·계획·문서·루트 설정 변경 전용입니다.');
     return '운영 문서·설정 PR';
   }
   const login = pr.user.login;

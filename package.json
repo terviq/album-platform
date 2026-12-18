@@ -3,19 +3,24 @@
   "private": true,
   "packageManager": "pnpm@11.25.0",
   "engines": {
-    "node": ">=24.24.0 <25"
+    "node": ">=24 <25"
   },
   "scripts": {
-    "dev": "tsc -b && concurrently -k -n types,api,web \"tsc -b -w --preserveWatchOutput\" \"node --watch apps/api/dist/main.js\" \"pnpm --filter @album/web dev\"",
+    "dev": "tsc -b && concurrently -k -n types,api,web \"tsc -b -w --preserveWatchOutput\" \"node --watch apps/api/dist/main.js\" \"node --run dev:web\"",
+    "dev:web": "cd apps/web && node --run dev",
     "worker:check": "tsc -b apps/worker && node apps/worker/dist/main.js",
     "db:up": "docker compose up -d --wait postgres",
     "db:check": "tsc -b apps/api && node apps/api/dist/infrastructure/database/check.js",
+    "db:migrate": "tsc -b apps/api && node apps/api/dist/infrastructure/database/migrate.js",
+    "db:generate": "cd apps/api && node --run db:generate",
     "db:down": "docker compose down",
-    "build": "tsc -b && pnpm --filter @album/web build",
+    "build": "tsc -b && node --run build:web",
+    "build:web": "cd apps/web && node --run build",
     "typecheck": "tsc -b",
     "lint": "biome check apps packages scripts/architecture.test.mjs",
-    "test": "tsc -b && node --test scripts/*.test.mjs \"apps/*/dist/**/*.test.js\" \"packages/*/dist/**/*.test.js\"",
-    "check": "node scripts/work.mjs validate && pnpm lint && pnpm build && pnpm test && pnpm worker:check"
+    "test": "tsc -b && node --test scripts/*.test.mjs \"apps/*/dist/**/*.test.js\" \"packages/*/dist/**/*.test.js\" && node --run test:web",
+    "test:web": "cd apps/web && node --run test",
+    "check": "node scripts/work.mjs validate && node --run lint && node --run build && node --run test && node --run worker:check"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
