@@ -14,6 +14,7 @@ Codex 또는 Claude Code에서 다음과 같이 요청하세요.
 | 담당자 배정, 작업 시작, PR과 고객 피드백 | [개발 워크플로우](docs/ai-workflow.md) |
 | AI 공통 지침 | [AGENTS.md](AGENTS.md) |
 | 기능별 명세와 계약 | [album-context](https://github.com/terviq/album-context) |
+| S0 공통 도메인 및 데이터 계약 · 검토 대기 | [CD-01 설계](https://github.com/terviq/album-context/blob/b131e6e5a31c590f19b32a2b544d640889f678bd/contracts/common.md) · [가상 데이터](https://github.com/terviq/album-context/blob/b131e6e5a31c590f19b32a2b544d640889f678bd/samples/common-v1.json) · [검토 PR](https://github.com/terviq/album-context/pull/1) |
 
 계획은 역할별 초안입니다. [담당자 설정](planning/owners.json)에 GitHub 아이디를 연결하고 각 Issue의 Assignee를 일치시키세요. 공개 저장소에 실명 명부, 실제 사진, 인증 정보, 비공개 계약 자료를 올리지 마세요.
 
