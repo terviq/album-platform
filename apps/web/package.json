@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "test": "vitest run"
   },
   "dependencies": {
     "@album/album-document": "workspace:*",
@@ -19,6 +20,7 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
-    "vite": "8.4.4"
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
   }
 }

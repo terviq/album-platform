@@ -1,10 +1,12 @@
 # 로컬 개발과 패키지 구조
 
-[ADR 0001](https://github.com/terviq/album-context/blob/3c6b1232213f51411a99983de8b7df3f144f962e/decisions/0001-application-boundaries.md)에 따라 웹·API·워커를 분리한다. 이 브랜치의 화면과 HTTP 응답은 개발 환경 점검용이다. 기능 승인과 배정은 [AI 작업 절차](ai-workflow.md)를 따른다.
+[ADR 0001](https://github.com/terviq/album-context/blob/a71e16ab15cbfb84437fec24bd939e1afa3c249a/decisions/0001-application-boundaries.md)에 따라 웹·API·워커를 분리한다. 이 브랜치의 화면과 HTTP 응답은 개발 환경 점검용이다. 기능 승인과 배정은 [AI 작업 절차](ai-workflow.md)를 따른다.
 
 ## 처음 실행할 때
 
-저장소 루트에서 Node.js 24.24.x 이상 24.x와 pnpm 11.25.0을 사용한다. Node 버전은 `.node-version`, pnpm 버전은 `package.json`에 고정했다. pnpm이 없는 환경에서는 `npm install --global pnpm@11.25.0`으로 설치할 수 있다.
+저장소 루트에서 Node.js 24.x와 pnpm 11.25.0을 사용한다. CI는 `.node-version`의 버전으로 검사하므로 같은 버전을 권장한다. pnpm 버전은 `package.json`에 고정했다. pnpm이 없는 환경에서는 `npm install --global pnpm@11.25.0`으로 설치하거나 Node에 포함된 Corepack으로 `corepack pnpm install --frozen-lockfile`, `corepack pnpm check`처럼 실행한다. 루트 스크립트는 하위 단계를 `node --run`으로 호출하므로 PATH에 pnpm이 없어도 된다. Node 24.x가 아니면 설치 때 `Unsupported engine` 경고가 나온다.
+
+줄바꿈은 `.gitattributes`가 LF로 고정한다. 이 파일이 추가되기 전에 Windows에서 받은 작업 트리는 변경 사항이 없는 상태에서 `git rm -rq --cached . && git reset -q --hard`로 한 번 다시 체크아웃한다.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -14,7 +16,7 @@ pnpm dev
 
 - [작업 화면](http://127.0.0.1:5173/)에서 API 연결과 합성 예시 300 DPI를 확인한다. [학부모 뷰어](http://127.0.0.1:5173/viewer)는 편집기를 불러오지 않는다. 실제 인증과 앨범 데이터는 연결하지 않았다.
 - Vite가 `/api` 요청을 [로컬 NestJS](http://127.0.0.1:3000/api/health)로 전달한다. 이 응답은 프로세스 상태만 표시한다. 5173과 3000 포트를 비운 뒤 실행한다. 종료는 Ctrl+C다.
-- `pnpm check`는 계획 검증, Biome, TypeScript 빌드, Vite 번들, Node 테스트, 워커 점검을 실행한다. 개별 명령은 `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm worker:check`다. DB나 클라우드 계정 없이 실행된다.
+- `pnpm check`는 계획 검증, Biome, TypeScript 빌드, Vite 번들, Node 테스트, 웹 테스트(Vitest), 워커 점검을 실행한다. 웹 테스트는 `apps/web/src` 아래 `*.test.ts(x)`에 둔다. 브라우저 DOM 환경과 컴포넌트 테스트 도구는 UI 스택 결정 뒤에 추가한다. 개별 명령은 `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm worker:check`다. DB나 클라우드 계정 없이 실행된다.
 
 ## PostgreSQL 연결
 
@@ -26,7 +28,22 @@ pnpm db:check
 pnpm db:down
 ```
 
-PostgreSQL 16을 루프백 인터페이스에서 시작하고 `album_dev`에 `SELECT 1`을 실행한다. 종료 후에도 볼륨은 보존한다. `pg`는 연결 확인용이다. ORM과 마이그레이션, 제품 테이블은 [CD-01 검토](https://github.com/terviq/album-context/pull/1)와 후속 결정에 따라 추가한다.
+PostgreSQL 16을 루프백 인터페이스에서 시작하고 `album_dev`에 `SELECT 1`을 실행한다. 종료 후에도 볼륨은 보존한다.
+
+### 마이그레이션
+
+ORM은 Drizzle이다([결정 기록](https://github.com/terviq/album-context/blob/main/decisions/README.md)). 제품 테이블은 [CD-01 검토](https://github.com/terviq/album-context/pull/1)의 해당 구간이 승인된 뒤 기능 이슈에서 추가하며 지금은 마이그레이션이 0건이다.
+
+```sh
+pnpm db:generate   # schema.ts 변경에서 apps/api/migrations에 SQL 생성. DB 연결 불필요
+pnpm db:migrate    # 커밋된 마이그레이션 전체를 로컬 DB에 적용
+```
+
+- 테이블은 소유 모듈의 `apps/api/src/modules/<기능>/schema.ts`에만 선언한다. 다른 모듈의 테이블을 직접 읽거나 쓰지 않는다.
+- 마이그레이션은 `pnpm db:generate`로만 만들고 `apps/api/migrations` 전체를 함께 커밋한다. main에 병합된 마이그레이션 파일은 고치지 않고 새 파일로 바꾼다.
+- 두 브랜치가 각자 마이그레이션을 추가해 충돌하면 나중에 병합하는 쪽이 자기 마이그레이션 파일과 스냅샷을 지우고 최신 main 위에서 다시 생성한다.
+- 적용기는 DB에 기록된 마지막 마이그레이션보다 늦게 만든 파일만 실행한다. 다른 사람의 마이그레이션을 받았거나 자기 것을 다시 생성했으면 `docker compose down -v`로 로컬 볼륨을 지우고 처음부터 적용한다.
+- CI는 빈 DB에 전체 마이그레이션을 적용한다. 적용에 실패하는 PR은 병합하지 않는다.
 
 ## 기능별 작업 위치
 
@@ -46,10 +63,10 @@ PostgreSQL 16을 루프백 인터페이스에서 시작하고 `album_dev`에 `SE
 
 | 패키지 | 책임 |
 | --- | --- |
-| `@album/contracts` | 웹과 API가 함께 검증하는 HTTP 스키마. 현재는 환경 점검 응답만 포함 |
+| `@album/contracts` | 웹과 API가 함께 검증하는 HTTP 스키마의 정본. 현재는 환경 점검 응답만 포함 |
 | `@album/album-document` | 편집 SDK와 독립적인 문서 계산. 현재는 메모리상의 크기와 배치 해상도만 포함 |
 | `@album/shared-layout` | 좌표·픽셀·DPI 계산. 중간 계산에서 정수로 반올림하지 않음 |
 
-각 패키지는 `packages/<이름>/src/index.ts`를 공개한다. 앱 간 소스 직접 참조와 웹의 DB 모델 의존을 피한다. 새 내부 의존성은 `workspace:*`와 TypeScript 프로젝트 참조를 함께 추가한다. 공용 계산을 변경하면 웹과 서버, 워커에서 같은 합성 입력으로 검증한다.
+각 패키지는 `packages/<이름>/src/index.ts`를 공개한다. 앱 간 소스 직접 참조와 웹의 DB 모델 의존을 피한다. `scripts/architecture.test.mjs`가 다음을 검사한다. 선언하지 않은 패키지 이름이나 경로 별칭으로 가져오지 않는다. 기능 폴더(`modules/*`, `features/*`, `jobs/*`)끼리 직접 가져올 때는 상대 폴더의 `index.ts`만 참조한다. 다른 폴더를 거친 간접 참조는 검사하지 않으므로 리뷰에서 확인한다. 공통 패키지는 캔버스 라이브러리를 가져오지 않고, 테스트 외 소스는 `node:` 내장 모듈을 쓰지 않는다. 뷰어 진입점에서 편집기 폴더와 캔버스 라이브러리에 닿지 않는다. 새 내부 의존성은 `workspace:*`와 TypeScript 프로젝트 참조를 함께 추가한다. 공용 계산을 변경하면 웹과 서버, 워커에서 같은 합성 입력으로 검증한다.
 
-UI 키트, ORM, React-Konva와 Fabric.js 중 편집 SDK 선택, 인쇄 엔진, 영구 문서 형식은 미정이다. [S0 비교 결과](https://github.com/terviq/album-context/blob/3c6b1232213f51411a99983de8b7df3f144f962e/experiments/S0-results.md)를 참고한다.
+편집 SDK는 React-Konva, HTTP 계약의 정본은 `@album/contracts`의 Zod 스키마, ORM은 Drizzle로 정했다([결정 기록](https://github.com/terviq/album-context/blob/main/decisions/README.md)). React-Konva는 편집 기능 이슈에서 추가한다. UI 키트, 인쇄 엔진, 영구 문서 형식은 미정이다. [S0 비교 결과](https://github.com/terviq/album-context/blob/a71e16ab15cbfb84437fec24bd939e1afa3c249a/experiments/S0-results.md)를 참고한다.
