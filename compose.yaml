@@ -1,0 +1,18 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: album_dev
+      POSTGRES_USER: album
+      POSTGRES_PASSWORD: ${ALBUM_DB_PASSWORD:?Set ALBUM_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${ALBUM_DB_PORT:-5432}:5432"
+    volumes:
+      - album-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U album -d album_dev"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+volumes:
+  album-data:
