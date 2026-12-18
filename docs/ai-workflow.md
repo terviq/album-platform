@@ -24,24 +24,43 @@
 - `node scripts/work.mjs validate`로 형식과 중복을 검사한다. 계정 실재 여부나 저장소 권한은 검사하지 않는다.
 - `chore/assign-owners` 같은 별도 PR로 반영한다. 이후 모든 스프린트의 해당 알파벳에 연결된다. GitHub Issue의 Assignee는 별도로 지정한다. 담당자 교체 시 열린 이슈와 진행 중인 PR을 함께 인계한다.
 
-## 2. 각자 착수하기
+## 2. 작업 준비와 선택
 
-**계정 연결 전**에는 AI에게 “S0의 B 범위를 읽고, 구현 전에 필요한 입력과 인수 조건을 이슈 단위로 나눠 줘”라고 요청한다. `node scripts/work.mjs plan S0 B`로 같은 내용을 확인할 수 있다.
+[Project #1](https://github.com/orgs/terviq/projects/1)의 초안은 스프린트별 역할 목표다. 각 담당자는 이번 목표에서 먼저 구현할 기능의 상세 명세와 이슈를 준비한다. 공유 ID, API, 승인 상태처럼 다른 사람이 먼저 사용하는 계약은 소비자와 먼저 합의한다. 고객 피드백으로 바뀔 수 있는 다음 스프린트의 화면 동작과 세부 이슈는 그때 구체화한다.
 
-**계정 연결 후**에는 [이슈 템플릿](../.github/ISSUE_TEMPLATE/task.md)으로 작은 기능 하나씩 등록한다. 예를 들어 `[S1-B] 미동의 원생의 업로드 요청 차단`은 B 계정 한 명에 배정한다. 같은 저장소에서 반드시 먼저 끝나야 하는 이슈만 `Depends on: #3, #5`로 적고 없으면 `Depends on: none`을 유지한다. 취소로 닫은 이슈는 완료로 인정하지 않는다.
+### 이슈를 준비할 때
+
+1. `node scripts/work.mjs sync S0 B`처럼 계획과 초안을 조회한다. 계정 연결 전에도 가능하다. `plan S0 B`는 로컬 계획만 읽는다.
+2. [명세 저장소](https://github.com/terviq/album-context)에서 기능의 정상·실패 조건과 공유 계약을 보완한다. 해당 버전의 색인에서 기능 상태가 `approved`이고 근거 PR이 main에 병합됐는지 확인한다. 실제 승인 범위와 근거는 사람이 검토한다.
+3. [템플릿](../.github/ISSUE_TEMPLATE/task.md)으로 기능 하나를 등록한다. 제목 예시는 `[S1-B] 미동의 원생의 업로드 요청 차단`이다. 사용자 목표, 작업 범위, 인수 조건 체크리스트와 검증 방법을 적고 담당 계정 한 명만 배정한다. 공개 이슈에 실제 고객 자료나 비공개 보드 원문을 복사하지 않는다.
+4. 같은 저장소의 필수 선행 작업은 `Depends on: #3, #5` 한 줄로 작성한다. 없으면 `Depends on: none`을 쓴다. 별도로 설정된 GitHub의 Blocked by도 로컬에서 확인한다. 취소된 선행 작업은 완료로 인정하지 않는다.
+5. 이슈를 프로젝트에 추가한다. `Sprint`와 `Role`을 제목에 맞춘다. 별도 Iteration 필드는 사용하지 않는다. 범위와 인수 조건을 검토한 뒤에만 `Ready`와 `AI Ready = Yes`를 설정한다. 초안과 미정인 이슈는 Backlog로 유지한다.
+
+이슈 본문에 `Context: ` 다음으로 40자리 커밋 SHA에 고정한 GitHub 링크를 한 줄에 하나씩 적는다. 기능 명세는 `album-context`에서 `node scripts/context.mjs show F-03`처럼 조회하고 `features/F-03.md`로 끝나는 링크를 사용한다. S0 실험에 한해 다음 자료를 사용할 수 있다. 이때도 가설과 통과 조건을 이슈에 적는다.
+
+```text
+Context: https://github.com/terviq/album-context/blob/144fe88c836149182c374c4f6744af0cc19c3eb3/experiments/S0.md
+```
+
+### 각자 실행할 때
+
+GitHub CLI에 로그인한 계정에 조직 프로젝트와 두 저장소의 읽기 권한이 필요하다. OAuth 범위가 부족하면 `gh auth refresh -h github.com -s read:project`로 읽기 권한을 추가한다. 프로젝트 권한이나 API 응답에 문제가 있으면 자동 선정을 중단한다. 비공개 보드의 출력은 로컬에서만 확인한다.
 
 ```sh
-gh auth login                    # 아직 로그인하지 않은 경우
-node scripts/work.mjs mine       # 현재 스프린트, 내 역할, 열린 이슈와 대기 사유
-node scripts/work.mjs start 12   # 이슈 12번의 담당·선행 조건 확인
+gh auth status
+node scripts/work.mjs sync          # 현재 스프린트 초안과 열린 이슈 대조
+node scripts/work.mjs context 12      # 배정 전에도 이슈 본문과 고정 명세 검사
+node scripts/work.mjs mine          # 내 후보, 미충족 사유 및 추천 번호
+node scripts/work.mjs next          # 착수 가능한 한 건과 명세 링크
+node scripts/work.mjs start 12      # 실제 번호로 재검사
 gh issue view 12 --repo terviq/album-platform
 ```
 
-조회와 검사는 GitHub 상태나 작업 트리를 바꾸지 않는다. 이슈 12번의 실제 역할과 스프린트가 S1-B라면 AI에게 아래처럼 요청한다.
+모든 명령은 조회 전용이다. `mine`, `next`, `start`에는 계정 매핑이 필요하다. 제목·단독 담당자·실제 보드의 Sprint와 Role이 현재 계획과 일치해야 한다. Ready 또는 In progress이고 AI Ready가 Yes인 열린 개발 이슈만 검사한다. 선행 작업, 본문 필수 항목과 고정한 명세를 확인한다. Draft, 보관된 카드, PR은 구현 후보에서 제외한다.
 
-> #12의 착수 조건을 검사해 줘. 통과하면 연결된 명세와 인수 조건을 읽고 영향 경로와 테스트 계획을 먼저 정리해 줘. 내 담당 범위에서만 구현하고, 미동의 상태의 API 직접 요청도 테스트해 줘.
+선택 순서는 In progress 우선 → Priority(Urgent, High, Medium, Low) → Order 오름차순 → 이슈 번호다. Priority와 Order가 비면 각각 해당 순서에서 뒤로 간다. 번호를 지정하면 정렬만 건너뛰고 같은 착수 조건을 적용한다. 후보가 없으면 담당자가 누락된 조건을 보완한다.
 
-GitHub Projects를 사용한다면 이슈를 보드에 추가하고 Sprint로 필터링한 뒤 Assignees로 그룹화한다. 상태는 Backlog → Ready → In progress → Review → Done으로 관리하고 막힌 이유는 이슈에 남긴다. 보드와 설정이 다르면 먼저 정정한다. 스크립트는 저장소 계획과 GitHub Issue를 읽으며 Projects 필드를 변경하지 않는다.
+착수 확인 후 담당자가 보드를 In progress로 옮기고 검토 요청 시 Review로 변경한다. PR 연결 시 자동으로 In progress로 바뀔 수 있어 연결 후 확인한다. 기본 브랜치 병합으로 이슈가 닫히므로 병합 전에 인수 조건을 확인한다.
 
 ## 3. 병렬 개발 중 충돌 줄이기
 
@@ -58,11 +77,11 @@ GitHub Projects를 사용한다면 이슈를 보드에 추가하고 Sprint로 �
 
 ## 4. PR 검사와 스프린트 전환
 
-[GitHub Actions](../.github/workflows/ai-workflow.yml)는 계획과 테스트를 검사한다. 기능 PR에서는 대상 브랜치 기준으로 PR 작성자, 역할, 이슈 번호·단독 담당자와 선행 이슈 완료를 대조한다. 이슈나 계정만 바꿨다면 최신 main을 반영하고 검사를 다시 수행한다. 경로별 업무 범위와 실제 인수 조건은 리뷰에서 확인한다.
+[GitHub Actions](../.github/workflows/ai-workflow.yml)는 계획과 테스트를 검사한다. 기능 PR에서는 대상 브랜치 기준으로 PR 작성자, 역할, 이슈 번호·단독 담당자, Depends on 선행 이슈 완료, 본문 필수 항목과 명세 링크 형식을 대조한다. 비공개 보드 및 다른 저장소의 승인 상태는 개인 계정으로 로컬에서 검사한다. PR 검토 시 최신 main에서 착수 검사를 통과했는지 확인한다. 이슈나 계정만 바꿨다면 최신 main을 반영하고 검사를 다시 수행한다. 경로별 업무 범위와 실제 인수 조건은 리뷰에서 확인한다.
 
 운영 전용 `docs/`·`chore/` 브랜치에서는 문서, planning, .github, 워크플로우 스크립트만 변경할 수 있다. 이 절차로 계정 연결 전에도 계획을 수정할 수 있다.
 
-스프린트 종료 시 세 사람이 데모 목표를 함께 재현한다. 고객 의견을 재현 순서·기대 결과·우선순위와 함께 새 이슈로 분리한다. 미완료 작업의 이월 여부를 합의하고 기존 PR을 정리한 뒤 계획의 `active`와 필요한 범위를 별도 PR로 변경한다. 이월 이슈의 제목·담당자·브랜치도 다음 스프린트에 맞춘다. 이전 결과는 닫힌 이슈와 PR에서 추적한다.
+스프린트 종료 시 세 사람이 데모 목표를 함께 재현한다. 고객 의견을 재현 순서·기대 결과·우선순위와 함께 새 이슈로 분리한다. 미완료 작업의 이월 여부를 합의하고 기존 PR을 정리한 뒤 계획의 `active`와 필요한 범위를 별도 PR로 변경하고 현재 스프린트 보기 필터를 맞춘다. 이월 이슈의 제목·담당자·브랜치도 다음 스프린트에 맞춘다. 이전 결과는 닫힌 이슈와 PR에서 추적한다.
 
 ## 5. 개발하면서 만들 스킬 예시
 
