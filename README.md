@@ -6,7 +6,7 @@ Terviq 앨범 플랫폼 개발 저장소입니다. 세 명이 기능별로 화�
 
 Codex 또는 Claude Code에서 다음과 같이 요청하세요.
 
-> 현재 스프린트에서 내 GitHub 계정에 배정된 이슈를 찾아줘. 선행 작업과 변경 범위를 확인하고, 착수할 수 있는 작업 한 건의 구현·검증 계획을 알려줘.
+> 현재 스프린트에서 next로 내 작업을 한 건 고르고 start로 재검사해 줘. 고정된 명세와 인수 조건을 읽고 구현·검증 계획을 알려줘. 배정 전이면 sync로 내 역할의 초안을 찾아 상세 이슈를 제안해 줘.
 
 | 목적 | 확인할 곳 |
 | --- | --- |
@@ -19,12 +19,16 @@ Codex 또는 Claude Code에서 다음과 같이 요청하세요.
 
 ## 빠른 조회
 
-Node.js 20 이상에서 별도 패키지 설치 없이 실행합니다. 계정 확인에는 로그인한 GitHub CLI가 필요합니다.
+Node.js 20 이상에서 별도 패키지 설치 없이 실행합니다. 온라인 조회에는 [프로젝트](https://github.com/orgs/terviq/projects/1)와 두 저장소를 읽을 수 있는 GitHub CLI 계정이 필요합니다. 조회 명령은 보드를 변경하지 않습니다.
 
 ```sh
 node scripts/work.mjs plan            # 현재 스프린트 전체
 node scripts/work.mjs plan S2 B       # S2의 B 담당 범위
-node scripts/work.mjs mine            # 연결된 내 역할과 현재 범위
+node scripts/work.mjs sync S0 B       # B의 보드 초안과 열린 이슈 대조
+node scripts/work.mjs context 12      # 배정 전에도 이슈 본문과 고정 명세 검사
+node scripts/work.mjs mine            # 내 이슈, 정렬 순서와 대기 사유
+node scripts/work.mjs next            # 진행 중인 작업 우선, 착수 가능한 한 건
+node scripts/work.mjs start 12        # 지정한 이슈 재검사
 node scripts/work.mjs validate        # 계획 및 계정 매핑 검사
 node --test scripts/work.test.mjs     # 워크플로우 회귀 테스트
 ```
