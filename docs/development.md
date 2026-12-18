@@ -63,7 +63,7 @@ pnpm db:migrate    # 커밋된 마이그레이션 전체를 로컬 DB에 적용
 
 | 패키지 | 책임 |
 | --- | --- |
-| `@album/contracts` | 웹과 API가 함께 검증하는 HTTP 스키마의 정본. 현재는 환경 점검 응답만 포함 |
+| `@album/contracts` | 웹과 API가 함께 검증하는 HTTP 스키마의 정본. 기능별 파일에 두고 `index.ts`가 다시 내보낸다. 현재는 환경 점검 응답과 S1 최소 계약(ID·범위, Actor와 권한 부여, 오류 봉투, 경로 접두, 목록, 사진, 판형)을 포함 |
 | `@album/album-document` | 편집 SDK와 독립적인 문서 계산. 현재는 메모리상의 크기와 배치 해상도만 포함 |
 | `@album/shared-layout` | 좌표·픽셀·DPI 계산. 중간 계산에서 정수로 반올림하지 않음 |
 
