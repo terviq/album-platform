@@ -1,0 +1,25 @@
+{
+  "name": "album-platform",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=24.24.0 <25"
+  },
+  "scripts": {
+    "dev": "tsc -b && concurrently -k -n types,api,web \"tsc -b -w --preserveWatchOutput\" \"node --watch apps/api/dist/main.js\" \"pnpm --filter @album/web dev\"",
+    "worker:check": "tsc -b apps/worker && node apps/worker/dist/main.js",
+    "db:up": "docker compose up -d --wait postgres",
+    "db:check": "tsc -b apps/api && node apps/api/dist/infrastructure/database/check.js",
+    "db:down": "docker compose down",
+    "build": "tsc -b && pnpm --filter @album/web build",
+    "typecheck": "tsc -b",
+    "lint": "biome check apps packages scripts/architecture.test.mjs",
+    "test": "tsc -b && node --test scripts/*.test.mjs \"apps/*/dist/**/*.test.js\" \"packages/*/dist/**/*.test.js\"",
+    "check": "node scripts/work.mjs validate && pnpm lint && pnpm build && pnpm test && pnpm worker:check"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "concurrently": "10.1.0",
+    "typescript": "5.9.3"
+  }
+}

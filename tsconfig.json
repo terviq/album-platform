@@ -1,0 +1,23 @@
+{
+  "files": [],
+  "references": [
+    {
+      "path": "packages/shared-layout"
+    },
+    {
+      "path": "packages/album-document"
+    },
+    {
+      "path": "packages/contracts"
+    },
+    {
+      "path": "apps/web"
+    },
+    {
+      "path": "apps/api"
+    },
+    {
+      "path": "apps/worker"
+    }
+  ]
+}
