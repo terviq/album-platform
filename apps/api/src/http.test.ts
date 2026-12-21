@@ -23,10 +23,24 @@ import {
 import { ApiError } from './infrastructure/http/api-error.js';
 import { HttpModule } from './infrastructure/http/http.module.js';
 
-const klass = { partnerId: 'demo-partner', schoolId: 'demo-tenant', classId: 'demo-class' };
+const klass = {
+  partnerId: 'demo-partner',
+  branchId: 'demo-branch',
+  schoolId: 'demo-tenant',
+  classId: 'demo-class',
+};
 const stored = new Map([
   ['demo-class', klass],
   ['other-class', { ...klass, schoolId: 'other-school', classId: 'other-class' }],
+  [
+    'other-branch-class',
+    {
+      ...klass,
+      branchId: 'other-branch',
+      schoolId: 'other-branch-school',
+      classId: 'other-branch-class',
+    },
+  ],
 ]);
 
 @Controller('v1')
@@ -80,7 +94,8 @@ class ProbeController {
 @Module({ imports: [HttpModule], controllers: [ProbeController] })
 class ProbeModule {}
 
-const teacher = { userId: 'demo-teacher', grants: [{ role: 'TEACHER', scope: klass }] };
+const { branchId: _, ...classGrant } = klass;
+const teacher = { userId: 'demo-teacher', grants: [{ role: 'TEACHER', scope: classGrant }] };
 
 async function start(t: TestContext, fakeAuth: string | undefined, nodeEnv: string | undefined) {
   for (const [key, value] of Object.entries({ ALBUM_FAKE_AUTH: fakeAuth, NODE_ENV: nodeEnv })) {
@@ -123,6 +138,15 @@ test('fake guard admits a stated actor and hides targets outside its grants', as
   assert.equal(failure(other).code, 'NOT_FOUND');
   assert.equal(missing.status, 404);
   assert.deepEqual(untraced(other), untraced(missing), 'out of scope must look like missing');
+  const branchStaff = {
+    userId: 'demo-branch-staff',
+    grants: [
+      { role: 'PARTNER_STAFF', scope: { partnerId: 'demo-partner', branchId: 'demo-branch' } },
+    ],
+  };
+  assert.equal((await call('/classes/demo-class', branchStaff)).status, 200);
+  const otherBranch = await call('/classes/other-branch-class', branchStaff);
+  assert.deepEqual(untraced(otherBranch), untraced(missing), 'other branch must look like missing');
   const nobody = await call('/classes/demo-class', { userId: 'demo-nobody', grants: [] });
   assert.equal(nobody.status, 404);
 
