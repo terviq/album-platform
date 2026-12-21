@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   Actor,
+  BranchScope,
   ClassScope,
   ERROR_STATUS,
   ErrorResponse,
@@ -12,6 +13,7 @@ import {
   listOf,
   Photo,
   PositiveInt,
+  SchoolScope,
   Sha256,
   SpreadFormat,
   StudentScope,
@@ -20,9 +22,13 @@ import {
 const ok = (schema: { safeParse(v: unknown): { success: boolean } }, value: unknown) =>
   schema.safeParse(value).success;
 
-const school = { partnerId: 'demo-partner', schoolId: 'demo-tenant' };
+const branch = { partnerId: 'demo-partner', branchId: 'demo-branch' };
+const school = { ...branch, schoolId: 'demo-tenant' };
 const klass = { ...school, classId: 'demo-class' };
 const scope = { ...klass, studentId: 'demo-student' };
+// Grants name schools and classes without the branch.
+const schoolGrant = { partnerId: 'demo-partner', schoolId: 'demo-tenant' };
+const classGrant = { ...schoolGrant, classId: 'demo-class' };
 const photo = { ...school, photoId: 'demo-photo' };
 const ready = {
   ...photo,
@@ -51,15 +57,19 @@ test('ids, counts and hashes keep the CD-01 formats and scopes need every key', 
   }
   assert.equal(ok(StudentScope, scope), true);
   assert.equal(ok(StudentScope, { ...scope, schoolId: undefined }), false);
+  assert.equal(ok(StudentScope, { ...scope, branchId: undefined }), false);
+  assert.equal(ok(SchoolScope, { partnerId: 'demo-partner', schoolId: 'demo-tenant' }), false);
+  assert.equal(ok(BranchScope, branch), true);
+  assert.equal(ok(BranchScope, school), false);
   assert.equal(ok(StudentScope, { ...scope, tenantId: 'demo-tenant' }), false);
   assert.equal(ok(ClassScope, klass), true);
   assert.equal(ok(ClassScope, scope), false);
 });
 
-test('a grant covers only targets inside its own partner, school and class', () => {
+test('a grant covers only targets inside its own partner, branch, school and class', () => {
   const teacher = Actor.parse({
     userId: 'demo-teacher',
-    grants: [{ role: 'TEACHER', scope: klass }],
+    grants: [{ role: 'TEACHER', scope: classGrant }],
   });
   const roles = (target: Parameters<typeof grantsCovering>[1], actor = teacher) =>
     grantsCovering(actor, target).map((grant) => grant.role);
@@ -72,8 +82,8 @@ test('a grant covers only targets inside its own partner, school and class', () 
   const staff = Actor.parse({
     userId: 'demo-staff',
     grants: [
-      { role: 'PARTNER_STAFF', scope: school },
-      { role: 'TEACHER', scope: { ...klass, classId: 'other-class' } },
+      { role: 'PARTNER_STAFF', scope: schoolGrant },
+      { role: 'TEACHER', scope: { ...classGrant, classId: 'other-class' } },
     ],
   });
   assert.deepEqual(roles(scope, staff), ['PARTNER_STAFF']);
@@ -82,6 +92,25 @@ test('a grant covers only targets inside its own partner, school and class', () 
   assert.deepEqual(roles({ partnerId: 'demo-partner' }, staff), []);
   assert.deepEqual(roles(scope, { userId: 'demo-nobody', grants: [] }), []);
   assert.deepEqual(roles({} as never, staff), []);
+
+  const branchStaff = Actor.parse({
+    userId: 'demo-branch-staff',
+    grants: [{ role: 'PARTNER_STAFF', scope: branch }],
+  });
+  assert.deepEqual(roles(scope, branchStaff), ['PARTNER_STAFF']);
+  assert.deepEqual(roles(photo, branchStaff), ['PARTNER_STAFF']);
+  // Same partner and school ID, other branch: the school is not this branch's now.
+  assert.deepEqual(roles({ ...scope, branchId: 'other-branch' }, branchStaff), []);
+  assert.deepEqual(roles({ ...photo, branchId: 'other-branch' }, branchStaff), []);
+  const { branchId: _, ...unassigned } = scope;
+  assert.deepEqual(roles(unassigned, branchStaff), []);
+  // A school moved to another branch keeps its school and class grants (access.md: principal
+  // and teacher are judged by school and class only).
+  assert.deepEqual(roles({ ...scope, branchId: 'other-branch' }), ['TEACHER']);
+  // A grant that names the branch on a school or class is not a valid shape.
+  for (const bad of [school, klass]) {
+    assert.equal(ok(Actor, { userId: 'demo-x', grants: [{ role: 'TEACHER', scope: bad }] }), false);
+  }
 
   assert.equal(
     ok(Actor, { userId: 'demo-guardian', grants: [{ role: 'GUARDIAN', scope }] }),
@@ -143,6 +172,7 @@ test('photo exposes size and URLs only when ready', () => {
   assert.equal(ok(Photo, { ...ready, state: 'PROCESSING' }), false);
   assert.equal(ok(Photo, { ...photo, state: 'READY' }), false);
   assert.equal(ok(Photo, { ...ready, schoolId: undefined }), false);
+  assert.equal(ok(Photo, { ...ready, branchId: undefined }), false);
   assert.equal(ok(Photo, { ...ready, thumbnailId: 'demo-thumbnail' }), false);
   for (const imageUrl of [
     'demo-photo',
