@@ -57,6 +57,7 @@ pnpm db:migrate    # 커밋된 마이그레이션 전체를 로컬 DB에 적용
 
 - 웹은 `app`에서 공통 설정을 연결하고 `pages`에서 기능을 조합한다. TanStack Query에는 서버 조회 결과를, 편집 기능 내부에는 저장 전 작업 상태를 둔다. 보호자 경로는 별도 번들로 유지하며 열람 권한은 서버에서도 확인한다.
 - API는 NestJS 단일 앱이다. 새 모듈은 `AppModule`에 연결하고 소유 모듈만 데이터를 변경한다. 복잡한 상태 전이와 외부 I/O는 포트와 어댑터로 분리한다. DB 연결 코드는 `infrastructure/database`에 둔다.
+- API의 실패 응답은 전역 필터가 `@album/contracts`의 오류 봉투로 바꾼다. 모듈에서는 `infrastructure/http`의 `ApiError`를 던진다. `HttpModule`을 가져온 앱의 등록된 경로는 Actor가 있어야 하고 로그인 없이 여는 경로에만 `@Public()`을 붙인다. `@Public()` 경로에서는 Actor를 읽지 않는다. 실제 인증 전까지는 가짜 가드를 쓴다. `ALBUM_FAKE_AUTH=1`과 `NODE_ENV=development`(또는 `test`)를 함께 준 채 API를 띄우고 `x-album-dev-actor` 헤더에 Actor JSON을 보낸다. 둘 중 하나라도 다르면 보호된 경로는 401이다. 대상 접근은 저장된 범위를 읽어 `infrastructure/auth`의 `requireGrants`로 확인한다. 범위 밖 대상은 없는 대상과 같이 404로 답한다.
 - 워커는 합성 이미지로 Sharp 실행을 확인하고 종료한다. 실제 큐 소비와 전송은 구현 전이다. 향후 업무 변경과 발행 대기 기록은 같은 트랜잭션에 넣고 재전달 시 작업 ID와 상태를 대조한다. 전송 중 DB 잠금을 유지하지 않는다.
 
 ## 공통 패키지
