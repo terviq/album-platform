@@ -2,7 +2,10 @@ import { z } from 'zod';
 import { Id, PositiveInt } from './ids.js';
 
 // HTTP status per code. Codes that S1 does not raise join with their features.
+// INVALID_REQUEST and INTERNAL are not in CD-01. They are the fallback for client and server
+// failures that have no code of their own; the HTTP status of such a response may differ.
 export const ERROR_STATUS = {
+  INVALID_REQUEST: 400,
   UNAUTHENTICATED: 401,
   FORBIDDEN: 403,
   CONSENT_REQUIRED: 403,
@@ -11,6 +14,7 @@ export const ERROR_STATUS = {
   IDEMPOTENCY_CONFLICT: 409,
   PHOTO_NOT_READY: 409,
   INVALID_DOCUMENT: 422,
+  INTERNAL: 500,
   TEMPORARILY_UNAVAILABLE: 503,
 } as const;
 

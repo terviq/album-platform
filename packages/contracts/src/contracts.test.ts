@@ -104,8 +104,10 @@ test('error envelope carries a known code and exposes currentVersion only on ver
   assert.equal(ok(ErrorResponse, { ...conflict, code: 'UNKNOWN' }), false);
   assert.equal(ok(ErrorResponse, { code: 'FORBIDDEN', retryable: false }), false);
   assert.equal(ok(ErrorResponse, { ...conflict, message: 'stack trace' }), false);
-  // The CD-01 table, restated so that a changed status fails here.
+  // Restated so that a changed status fails here. CD-01 lists every code except
+  // INVALID_REQUEST and INTERNAL, which this package adds.
   assert.deepEqual(ERROR_STATUS, {
+    INVALID_REQUEST: 400,
     UNAUTHENTICATED: 401,
     FORBIDDEN: 403,
     CONSENT_REQUIRED: 403,
@@ -114,6 +116,7 @@ test('error envelope carries a known code and exposes currentVersion only on ver
     IDEMPOTENCY_CONFLICT: 409,
     PHOTO_NOT_READY: 409,
     INVALID_DOCUMENT: 422,
+    INTERNAL: 500,
     TEMPORARILY_UNAVAILABLE: 503,
   });
 });
